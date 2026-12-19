@@ -1,0 +1,25 @@
+# Dataset files (GTZAN, Kaggle licence). Never commit them; see data/README.md.
+data/*
+!data/README.md
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
