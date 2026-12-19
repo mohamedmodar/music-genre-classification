@@ -1,0 +1,5 @@
+-r requirements.txt
+# Training scripts and tests.
+pandas==2.3.3
+pytest==9.2.0
+httpx==0.29.0
