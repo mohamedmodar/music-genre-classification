@@ -1,0 +1,29 @@
+{
+  "metric": "track accuracy, 5-fold cross-validation grouped by track",
+  "select_seeds": [
+    42,
+    7,
+    99
+  ],
+  "confirm_seeds": [
+    2024,
+    31337,
+    5
+  ],
+  "select": {
+    "svm (used)": 0.832,
+    "random forest (notebook)": 0.767,
+    "gradient boosting": 0.819,
+    "extra trees": 0.777,
+    "logistic regression": 0.763,
+    "svm + gradient boosting": 0.836
+  },
+  "confirm": {
+    "svm (used)": 0.836,
+    "random forest (notebook)": 0.775,
+    "gradient boosting": 0.818,
+    "extra trees": 0.78,
+    "logistic regression": 0.755,
+    "svm + gradient boosting": 0.833
+  }
+}

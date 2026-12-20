@@ -1,0 +1,83 @@
+{
+  "tracks": 1000,
+  "overall_accuracy": 0.841,
+  "by_threshold": [
+    {
+      "threshold": 0.2,
+      "share_unsure": 0.001,
+      "accuracy_when_sure": 0.842,
+      "accuracy_when_unsure": 0.0,
+      "share_of_mistakes_caught": 0.006
+    },
+    {
+      "threshold": 0.25,
+      "share_unsure": 0.004,
+      "accuracy_when_sure": 0.843,
+      "accuracy_when_unsure": 0.25,
+      "share_of_mistakes_caught": 0.019
+    },
+    {
+      "threshold": 0.3,
+      "share_unsure": 0.016,
+      "accuracy_when_sure": 0.851,
+      "accuracy_when_unsure": 0.25,
+      "share_of_mistakes_caught": 0.075
+    },
+    {
+      "threshold": 0.35,
+      "share_unsure": 0.044,
+      "accuracy_when_sure": 0.863,
+      "accuracy_when_unsure": 0.364,
+      "share_of_mistakes_caught": 0.176
+    },
+    {
+      "threshold": 0.4,
+      "share_unsure": 0.075,
+      "accuracy_when_sure": 0.874,
+      "accuracy_when_unsure": 0.44,
+      "share_of_mistakes_caught": 0.264
+    },
+    {
+      "threshold": 0.45,
+      "share_unsure": 0.119,
+      "accuracy_when_sure": 0.888,
+      "accuracy_when_unsure": 0.496,
+      "share_of_mistakes_caught": 0.377
+    },
+    {
+      "threshold": 0.5,
+      "share_unsure": 0.166,
+      "accuracy_when_sure": 0.902,
+      "accuracy_when_unsure": 0.536,
+      "share_of_mistakes_caught": 0.484
+    },
+    {
+      "threshold": 0.55,
+      "share_unsure": 0.215,
+      "accuracy_when_sure": 0.922,
+      "accuracy_when_unsure": 0.544,
+      "share_of_mistakes_caught": 0.616
+    },
+    {
+      "threshold": 0.6,
+      "share_unsure": 0.267,
+      "accuracy_when_sure": 0.935,
+      "accuracy_when_unsure": 0.584,
+      "share_of_mistakes_caught": 0.698
+    },
+    {
+      "threshold": 0.65,
+      "share_unsure": 0.312,
+      "accuracy_when_sure": 0.94,
+      "accuracy_when_unsure": 0.622,
+      "share_of_mistakes_caught": 0.742
+    },
+    {
+      "threshold": 0.7,
+      "share_unsure": 0.37,
+      "accuracy_when_sure": 0.959,
+      "accuracy_when_unsure": 0.641,
+      "share_of_mistakes_caught": 0.836
+    }
+  ]
+}
