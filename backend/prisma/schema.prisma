@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// The ten GTZAN genres the model can output. Changing the model's label set needs a migration.
+enum Genre {
+  blues
+  classical
+  country
+  disco
+  hiphop
+  jazz
+  metal
+  pop
+  reggae
+  rock
+}
+
+enum AnalysisStatus {
+  /// Waiting for the background worker (playlist tracks only).
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id            String         @id @default(uuid()) @db.Uuid
+  /// Stored lower-cased and trimmed, so uniqueness is case-insensitive.
+  email         String         @unique @db.VarChar(254)
+  passwordHash  String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  analyses      Analysis[]
+  playlists     Playlist[]
+  refreshTokens RefreshToken[]
+}
+
+/// One row per issued refresh token. Rotation: each refresh revokes the old row and links it to
+/// its replacement. Re-use of a revoked token revokes the whole family (likely theft).
+model RefreshToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  /// SHA-256 of the token. The token itself is only ever in the user's cookie.
+  tokenHash    String    @unique @db.Char(64)
+  familyId     String    @db.Uuid
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+/// A batch of tracks sorted into genres by the background worker.
+model Playlist {
+  id        String     @id @default(uuid()) @db.Uuid
+  userId    String     @db.Uuid
+  name      String     @db.VarChar(100)
+  createdAt DateTime   @default(now())
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tracks    Analysis[]
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model Analysis {
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @db.Uuid
+  originalFilename String            @db.VarChar(255)
+  fileSize         Int
+  /// Null until the ML service has decoded the file.
+  durationSec      Float?
+  predictedGenre   Genre?
+  /// The user's own choice when they disagree with the model. The model's answer is kept.
+  correctedGenre   Genre?
+  topConfidence    Float?
+  modelVersion     String?           @db.VarChar(64)
+  status           AnalysisStatus    @default(PROCESSING)
+  /// Machine-readable reason when status is FAILED, e.g. AUDIO_UNREADABLE.
+  errorCode        String?           @db.VarChar(64)
+  createdAt        DateTime          @default(now())
+  /// Null for single uploads, which are classified inside the request.
+  playlistId       String?           @db.Uuid
+  /// Path inside the folder the user picked, for exported playlists. Display only, never opened.
+  sourcePath       String?           @db.VarChar(1024)
+  /// Queue bookkeeping: see PlaylistWorker.
+  attempts         Int               @default(0)
+  nextAttemptAt    DateTime          @default(now())
+  lockedAt         DateTime?
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  playlist         Playlist?         @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  predictions      Prediction[]
+  segments         AnalysisSegment[]
+
+  // History list: newest first per user, optionally filtered by genre or status, or sorted by confidence.
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, predictedGenre, createdAt(sort: Desc)])
+  @@index([userId, status, createdAt(sort: Desc)])
+  @@index([userId, topConfidence(sort: Desc)])
+  @@index([playlistId, createdAt])
+  // The worker's "next job" lookup.
+  @@index([status, nextAttemptAt])
+}
+
+/// Score for each genre for one analysis (10 rows per completed analysis).
+model Prediction {
+  id         String   @id @default(uuid()) @db.Uuid
+  analysisId String   @db.Uuid
+  genre      Genre
+  confidence Float
+  analysis   Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@unique([analysisId, genre])
+}
+
+/// The model classifies 3-second slices; this is the winning genre for each slice.
+model AnalysisSegment {
+  id         String   @id @default(uuid()) @db.Uuid
+  analysisId String   @db.Uuid
+  index      Int
+  startSec   Float
+  endSec     Float
+  genre      Genre
+  confidence Float
+  analysis   Analysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@unique([analysisId, index])
+}
