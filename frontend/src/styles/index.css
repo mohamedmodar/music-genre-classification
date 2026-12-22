@@ -1,0 +1,102 @@
+@import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+@theme {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+
+  /* Record-sleeve paper, white label panels, indigo ink, one magenta label accent. */
+  --color-paper: #ecedef;
+  --color-panel: #ffffff;
+  --color-ink: #15193b;
+  --color-graphite: #565b73;
+  --color-rule: #cdd0d8;
+  --color-muted: #a3a7b6;   /* non-winning data marks */
+  --color-quiet: #dcdee4;   /* non-winning slice fills */
+  --color-label: #c81e63;
+  --color-label-deep: #a3164f;
+  --color-label-soft: #fae1eb;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+
+  /* 1.25 modular scale from 16px. */
+  --text-xs: 0.8rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5625rem;
+  --text-2xl: 1.953rem;
+  --text-3xl: 2.441rem;
+  --text-4xl: 3.052rem;
+  --text-5xl: 3.815rem;
+
+  --radius-control: 6px;
+  --radius-panel: 3px;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "kern";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    line-height: 1.55;
+  }
+  h1, h2, h3 {
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-label-soft);
+  }
+}
+
+@layer components {
+  /* Headlines are set wide and heavy, like printed record-label type. */
+  .type-display {
+    font-stretch: 125%;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .type-heading {
+    font-stretch: 112%;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  /* Spine labels are set narrow so a genre name fits inside a 3-second slice. */
+  .type-spine {
+    font-stretch: 62.5%;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes spine-in {
+  from { transform: scaleY(0.08); opacity: 0.2; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+@keyframes spine-listen {
+  0%, 100% { transform: scaleY(0.25); }
+  50% { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
