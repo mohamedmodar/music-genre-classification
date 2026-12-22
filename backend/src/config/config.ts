@@ -24,6 +24,10 @@ const schema = z.object({
   UPLOAD_DIR: z.string().min(1).default("storage/pending"),
   // Only needed when the frontend is served from a different origin than the API.
   CORS_ORIGIN: z.string().optional(),
+  // How many reverse proxies sit in front of the API (0 = none). Needed so rate limits see the real client
+  // address instead of the proxy's. Never set it higher than the real number of proxies: clients could then
+  // forge their address with X-Forwarded-For.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   // Secure cookies need HTTPS. Defaults to true in production, false otherwise.
   COOKIE_SECURE: bool.optional(),
 });

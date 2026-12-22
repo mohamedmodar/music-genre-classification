@@ -47,6 +47,24 @@ describe("analyses (e2e)", () => {
       expect(await t.prisma.prediction.count({ where: { analysisId: a.id } })).toBe(10);
     });
 
+    it("returns the result when saving it was committed but reported as failed", async () => {
+      const realTransaction = t.prisma.$transaction.bind(t.prisma);
+      const spy = jest.spyOn(t.prisma, "$transaction").mockImplementationOnce((async (fn: never, opts: never) => {
+        await realTransaction(fn, opts);
+        throw new Error("Transaction already closed: A commit cannot be executed on an expired transaction.");
+      }) as never);
+      const res = await upload(alice.token, wavBuffer()).expect(201);
+      spy.mockRestore();
+      expect(res.body.data).toMatchObject({ status: "completed", predictedGenre: "jazz" });
+      expect(res.body.data.predictions).toHaveLength(10);
+    });
+
+    it("records a failure when saving the result really fails", async () => {
+      jest.spyOn(t.prisma, "$transaction").mockRejectedValueOnce(new Error("connection lost"));
+      await upload(alice.token, wavBuffer()).expect(500);
+      expect(await t.prisma.analysis.findMany({ select: { status: true, errorCode: true } })).toEqual([{ status: "FAILED", errorCode: "INTERNAL_ERROR" }]);
+    });
+
     it("requires authentication", async () => {
       await t.http().post(`${API}/analyses`).attach("file", wavBuffer(), "a.wav").expect(401);
       expect(t.ml.predict).not.toHaveBeenCalled();

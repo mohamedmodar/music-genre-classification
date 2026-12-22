@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy } from "@nestjs/common";
 import { AnalysisStatus, type Prisma } from "@prisma/client";
-import { storeResult } from "../analyses/analysis-result";
+import { STORE_TX_OPTIONS, storeResult } from "../analyses/analysis-result";
 import { AppError } from "../common/app-error";
 import { APP_CONFIG, type AppConfig } from "../config/config";
 import { MlClient } from "../ml/ml.client";
@@ -121,7 +121,7 @@ export class PlaylistWorker implements OnApplicationBootstrap, OnModuleDestroy {
         if (!(await this.stillOurs(tx, job))) return false;
         await storeResult(tx, job.id, result);
         return true;
-      });
+      }, STORE_TX_OPTIONS);
       if (stored) await this.store.remove(job.id);
     } catch (e) {
       const code = e instanceof AppError ? e.code : "INTERNAL_ERROR";
@@ -135,7 +135,17 @@ export class PlaylistWorker implements OnApplicationBootstrap, OnModuleDestroy {
       }
       if (!(e instanceof AppError)) this.log.error(`Track ${job.id} failed: ${(e as Error).message}`);
       await this.fail(job, code);
+      await this.removeAudioIfDone(job.id);
     }
+  }
+
+  /**
+   * Prisma can report a failed commit that Postgres actually made, which leaves the track COMPLETED while
+   * fail() finds nothing to update. Audio of a finished or deleted track is never needed again.
+   */
+  private async removeAudioIfDone(id: string): Promise<void> {
+    const row = await this.prisma.analysis.findUnique({ where: { id }, select: { status: true } });
+    if (!row || row.status === AnalysisStatus.COMPLETED || row.status === AnalysisStatus.FAILED) await this.store.remove(id);
   }
 
   /** Matches only while this worker holds the track: not after it was deleted, or after the claim expired and moved on. */

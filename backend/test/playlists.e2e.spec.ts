@@ -64,6 +64,20 @@ describe("playlists (e2e)", () => {
     expect(detail.body.data.segments).toHaveLength(4);
   });
 
+  it("deletes the audio when the result was committed but reported as failed", async () => {
+    const id = await createPlaylist();
+    await addTrack(id).expect(202);
+    const realTransaction = t.prisma.$transaction.bind(t.prisma);
+    const spy = jest.spyOn(t.prisma, "$transaction").mockImplementationOnce((async (fn: never, opts: never) => {
+      await realTransaction(fn, opts);
+      throw new Error("Transaction already closed: A commit cannot be executed on an expired transaction.");
+    }) as never);
+    await drain();
+    spy.mockRestore();
+    expect((await getPlaylist(id)).tracks[0]).toMatchObject({ status: "completed", predictedGenre: "jazz" });
+    expect(waitingFiles()).toEqual([]);
+  });
+
   it("keeps going when one track is damaged", async () => {
     const id = await createPlaylist();
     for (const n of ["a.wav", "b.wav", "c.wav"]) await addTrack(id, n).expect(202);

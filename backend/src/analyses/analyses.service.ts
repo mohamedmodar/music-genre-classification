@@ -5,7 +5,7 @@ import { AppError } from "../common/app-error";
 import { GENRES, MlClient } from "../ml/ml.client";
 import { PendingAudioStore } from "../storage/pending-audio.store";
 import type { ListQuery } from "./analyses.schemas";
-import { storeResult } from "./analysis-result";
+import { STORE_TX_OPTIONS, storeResult } from "./analysis-result";
 import { checkUpload } from "./audio-file";
 
 /** API shape of an analysis without its per-genre scores and slices (list rows). */
@@ -85,8 +85,22 @@ export class AnalysesService {
       throw e;
     }
 
-    const saved = await this.prisma.$transaction((tx) => storeResult(tx, pending.id, result));
-    return toDetail(saved);
+    try {
+      const saved = await this.prisma.$transaction((tx) => storeResult(tx, pending.id, result), STORE_TX_OPTIONS);
+      return toDetail(saved);
+    } catch (e) {
+      // Prisma can report a failed commit that Postgres actually made. Don't show an error for a saved result.
+      const stored = await this.prisma.analysis.findFirst({
+        where: { id: pending.id, status: AnalysisStatus.COMPLETED },
+        include: { predictions: true, segments: true },
+      });
+      if (stored) return toDetail(stored);
+      await this.prisma.analysis.updateMany({
+        where: { id: pending.id, status: AnalysisStatus.PROCESSING },
+        data: { status: AnalysisStatus.FAILED, errorCode: "INTERNAL_ERROR" },
+      });
+      throw e;
+    }
   }
 
   async list(userId: string, q: ListQuery) {
