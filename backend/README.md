@@ -70,6 +70,10 @@ The queue is the `Analysis` table: a track is `QUEUED` until a worker claims it 
 - **Analysis lifecycle:** a row is created as `PROCESSING`; the scores, slices and `COMPLETED` status are written in one transaction, or the row becomes `FAILED` with an `errorCode`.
 - Helmet headers, global rate limiting (120/min, tighter on auth and upload), `x-powered-by` off, Zod validation on every body and query.
 
+## Docker
+
+`Dockerfile` builds a slim runtime image (production dependencies, compiled `dist/`, non-root user, health check). Its `build` stage also holds the Prisma CLI, which `docker-compose.yml` at the repository root uses to run `prisma migrate deploy` before the API starts.
+
 ## Run locally
 
 Needs PostgreSQL with a `tunetag` role owning `tunetag` and `tunetag_test` databases, and the ML service running.
@@ -89,14 +93,14 @@ On the development machine port 8000 is used by another program, so `.env` point
 npm test
 ```
 
-- 51 tests: config, filename and format helpers, auth, analyses and playlists e2e, 2 ML integration.
+- 55 tests: config, filename and format helpers, auth, analyses and playlists e2e, 2 ML integration.
 - The e2e suites use the real app and the **test database** (`DATABASE_URL_TEST`), migrated in global setup. They refuse to run if it's missing or equal to `DATABASE_URL`, and they truncate it.
 - The ML client is mocked in the e2e suites. `test/ml.integration.spec.ts` calls the real ML service and skips with a warning if it's unreachable.
 
 ## Not yet production-ready
 
-- `COOKIE_SECURE` must be `true` behind HTTPS; `CORS_ORIGIN` is only needed if the SPA is served from another origin.
-- Behind a reverse proxy, Express `trust proxy` must be configured or rate limiting will see the proxy's IP.
+- `COOKIE_SECURE` defaults to `true` in production and needs HTTPS (browsers allow it on `http://localhost`). `CORS_ORIGIN` is only needed if the SPA is served from another origin.
+- Behind reverse proxies, set `TRUST_PROXY` to their number (the Docker setup uses 1) so rate limits see the client's address. Setting it higher than the real number lets clients forge their address.
 - Rate-limit counters are in memory (per instance); several instances need a shared store such as Redis.
 - Expired and revoked refresh tokens are not yet cleaned up by a scheduled job.
 - Waiting playlist audio is on local disk, so several API instances need shared storage for `UPLOAD_DIR`.

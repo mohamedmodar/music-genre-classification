@@ -4,7 +4,7 @@ TuneTag tags music by genre. Upload one track to see how a model hears it, slice
 
 It started as a Kaggle notebook on the GTZAN dataset and is now a full-stack app: a React frontend, a NestJS API with PostgreSQL, and a Python service that runs the model.
 
-> **Status:** works end to end on a development machine. It is not production-ready; see [What isn't done yet](#what-isnt-done-yet).
+> **Status:** works end to end on a development machine and ships with a Docker setup. See [What isn't done yet](#what-isnt-done-yet) before putting it on a public server.
 
 ## What it does
 
@@ -70,13 +70,29 @@ backend/                         NestJS API, Prisma schema and migrations, e2e t
 ml-service/                      FastAPI service, trained model, training and evaluation scripts
   models/genre_svm.joblib        the trained model (3.4 MB), so the service runs without the dataset
   reports/                       measured results: accuracy, model comparison, not-sure cut-off
+docker-compose.yml               the whole app in containers
+.env.example                     settings for docker compose
 data/                            dataset location (not committed, see data/README.md)
 music-genre-classification.ipynb the original notebook
 PROJECT_AUDIT.md                 what was wrong with the original notebook and how it was fixed
 IMPLEMENTATION_PLAN.md           milestones, API contract, risks
 ```
 
-## Run it locally
+## Run it with Docker
+
+Needs Docker with Compose v2. This starts the database, the ML service, the API and a web server, with migrations applied automatically.
+
+```bash
+cp .env.example .env          # fill in POSTGRES_PASSWORD and JWT_ACCESS_SECRET (commands to generate them are inside)
+docker compose up --build     # then open http://localhost:8080
+```
+
+- **One entry point.** Only the web container is published. It serves the app and forwards `/api` to the API, so the browser sees a single origin and no CORS is needed. The API, ML service and database are on the internal network only.
+- **Data.** The database lives in the `db-data` volume and survives restarts. Playlist audio waiting to be classified is in `uploads`. `docker compose down -v` deletes both.
+- **Production settings.** The API runs with `NODE_ENV=production`: Swagger is off, cookies are `Secure`, and it trusts exactly one proxy (the web container) for client addresses. The web server adds a Content Security Policy and other security headers.
+- **Health checks.** Every service has one, and each waits for what it depends on.
+
+## Run it locally without Docker
 
 You need Node.js 20.19 or newer, Python 3.13 and PostgreSQL. Each part has more detail in its own README.
 
@@ -122,7 +138,7 @@ If port 8000 is taken, start the ML service on another port and change `ML_SERVI
 
 | Part | Command | Tests |
 |---|---|---|
-| API | `cd backend && npm test` | 51: auth, analyses, playlists and the queue, file checks, config, and a real call to the ML service |
+| API | `cd backend && npm test` | 55: auth, analyses, playlists and the queue, file checks, config, and a real call to the ML service |
 | ML service | `cd ml-service && .venv/Scripts/python -m pytest` | 38: audio decoding, feature extraction against the dataset, model loading, the HTTP API |
 | Frontend | `cd frontend && npm test` | 15: upload checks, playlist grouping, playlist files, upload queue |
 
@@ -165,8 +181,10 @@ TuneTag fixes these:
 
 ## What isn't done yet
 
-- **Deployment setup.** There is no Docker Compose setup or CI pipeline yet. The ML service has a Dockerfile that hasn't been built.
-- **Production settings.** HTTPS cookies, proxy settings and a shared store for rate limits all need configuring.
+- **HTTPS.** The web container speaks plain HTTP. On a public server, put it behind something that terminates HTTPS (a load balancer, Caddy, or Nginx with certificates). If that adds a second proxy, raise `TRUST_PROXY` to match.
+- **CI.** There is no GitHub Actions pipeline yet.
+- **Backups and monitoring.** Nothing backs up the database volume or alerts when a service is down.
+- **Rate limits** are counted in memory, which is fine for one API container but not several.
 - **Scaling.** Waiting playlist audio sits on local disk, so running several API instances would need shared storage.
 - **More genres.** Genres beyond GTZAN's ten, such as electronic, Latin or Arabic, need labelled audio or a pretrained model. GTZAN has none of them.
 

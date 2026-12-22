@@ -93,4 +93,4 @@ docker build -t tunetag-ml .
 docker run -p 8000:8000 tunetag-ml
 ```
 
-The Dockerfile hasn't been built yet: Docker Desktop wasn't running during development.
+In the full app it runs from `docker-compose.yml` at the repository root, on the internal network only.

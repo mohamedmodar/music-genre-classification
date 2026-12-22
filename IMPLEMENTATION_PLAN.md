@@ -26,7 +26,7 @@ The frontend never talks to the ML service or the database.
 | 8 | Testing | 3–7 | Jest + Supertest (separate test DB), pytest, contract test against frontend types | Done, except the contract test |
 | 8a | Playlists | 6, 7 | batch upload, database-backed queue and worker, grouping by genre, "not sure", manual correction, `.m3u8` export | Done |
 | 8b | Better model | 3 | SVM replaces the Random Forest after a track-grouped comparison (`ml-service/README.md`) | Done |
-| 9 | Docker & CI | 8 | 3 Dockerfiles, compose with Postgres volume + health checks, GitHub Actions | — |
+| 9 | Docker & CI | 8 | 3 Dockerfiles, compose with Postgres volume + health checks, GitHub Actions | Docker done and tested; CI not started |
 | 10 | Docs | all | README: setup, env vars, API, ML limitations | — |
 
 ## API contract (the frontend is built against this)

@@ -12,6 +12,10 @@ npm test                 # unit tests (upload validation, playlists)
 npm run build            # typecheck + production build
 ```
 
+## Docker
+
+`Dockerfile` builds the app in `http` mode and serves it with unprivileged Nginx on port 8080 (`nginx/`). Nginx forwards `/api` to the API container, falls back to `index.html` for app routes, caches hashed assets for a year, and adds a Content Security Policy and other security headers.
+
 ## API modes
 
 | `VITE_API_MODE` | What happens |
