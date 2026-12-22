@@ -1,90 +1,175 @@
-# music-genre-classification
+# TuneTag
 
-Getting the data ready
+TuneTag tags music by genre. Upload one track to see how a model hears it, slice by slice, or upload a batch of up to 50 songs and get them sorted into genre playlists you can download.
 
-- Extracting all the genres we have in the dataset.
-- Exploring the music files and its characteristics.
-- ![image](https://github.com/mohamedmodar/music-genre-classification/assets/120323472/bc901441-4c4f-4823-b31d-dd024219ba3f)
+It started as a Kaggle notebook on the GTZAN dataset and is now a full-stack app: a React frontend, a NestJS API with PostgreSQL, and a Python service that runs the model.
 
-- Reading the dataset we have (features_3_sec.csv)
-- Splitting the dataset into training and testing datasets. We will eventually
-  
-have (X_train, X_test, y_train, y_test). We will then feed the model the
-(X_train and y_train) datasets to train with. When the model is ready, we
-input the (X_test) and compare the results with the (y_test) to see how
-much the model can predict based on data he has never seen before.
-- Scaling (X_train and X_test) to have all features range from 0 to 1. This
-way we will have a better and faster model.
-- Change the shape of (y_train and y_test).
+> **Status:** works end to end on a development machine. It is not production-ready; see [What isn't done yet](#what-isnt-done-yet).
 
--![image](https://github.com/mohamedmodar/music-genre-classification/assets/120323472/636cea6e-e6ad-444e-a1f2-7079f298a59d)
+## What it does
 
+- **Analyze a track.** Upload WAV, MP3, FLAC or OGG (up to 20 MB and 10 minutes). The track is cut into 3-second slices, each slice is classified, and the results are averaged into one tag. The result page shows the genre each slice sounded like and a score for every genre.
+- **Sort a playlist.** Pick up to 50 songs or a whole folder. Songs are classified in the background while a progress bar fills and each song lands under its genre.
+  - Songs the model isn't confident about go under **Not sure** for you to decide.
+  - You can move any song to another genre. The model's own answer is kept next to yours.
+  - Download one `.m3u8` playlist file per genre. Save it in your music folder and open it in a player such as VLC.
+- **History and dashboard.** Filter and page through past analyses, see which genres show up most, and delete what you don't need.
+- **Accounts.** Register and sign in. Nobody can read or delete another user's analyses.
 
-Baseline model (Neural Network)
+The model knows ten genres: blues, classical, country, disco, hip-hop, jazz, metal, pop, reggae and rock. Every song gets one of them, even if it belongs to none.
 
-- As a baseline model, we used a neural network model.
-- The model pramaters were (epochs_num = 20, batch_size = 5)
-- After runing the model, we test it.
-- The model outputs an array that has the size of the number of geners.
-Each index stands for how much of each genre the song is. We take the
-highest index.
-- We got an accuracy of 64%.
-Comparison of predict and real genre:
+## How well the model works
 
-- ![image](https://github.com/mohamedmodar/music-genre-classification/assets/120323472/e16ca163-7e7b-4cd7-a4db-e3405ab159fb)
-  
--  Confusion matrix:
+All numbers come from 5-fold cross-validation **grouped by track**: the slices of one song are never split between training and testing, so the model is always scored on songs it hasn't heard.
 
-    ![image](https://github.com/mohamedmodar/music-genre-classification/assets/120323472/63e2187a-d97d-4a27-b86f-9efd040b013d)
+| Model | Track accuracy |
+|---|---|
+| **SVM on quantile-normalised features (used)** | **84.1 %** (83.6 % on extra splits not used to choose it) |
+| Random Forest from the original notebook, same evaluation | 77.2 % |
+| The notebook's own figure for that Random Forest | about 87 %, inflated by leakage (see below) |
 
+- **Not sure:** songs scoring under 0.55 go to the Not sure group. That is about 22 % of test songs and catches 61 % of the mistakes. The songs above the cut-off were right 92 % of the time.
+- **Genre by genre:** classical 100 %, jazz 91 %, country 90 %, metal 89 %, pop 88 %, blues 87 %, disco 79 %, hip-hop 77 %, reggae 71 %, rock 69 %.
 
-KNN model
+Expect less on real music. GTZAN is 1,000 clips from around 2000, with known label errors and repeated artists. The scores are not calibrated probabilities: a score of 0.64 doesn't mean "64 % likely".
 
-- As our main model, we used a KNN model.
-- This time we used the cross validation technique to have the highest
-accuracy we can reach.
-- We first scaled down the (inputs) from the csv.
-- We ran a 5-fold cross validation.
-- At each fold, we calculated the accuracy of how much the model dealt
-with the test data.
-- The accuracy we had was up to 88%.
- 
-- Comparison of predict and real genre:
+How the model was chosen, and the checks behind these numbers, are in [`ml-service/README.md`](ml-service/README.md).
 
-- ![image](https://github.com/mohamedmodar/music-genre-classification/assets/120323472/7d60b510-9229-4f4d-accd-709d0b5c9ade)
-  
-- Confusion matrix:
+## How it works
 
-![image](https://github.com/mohamedmodar/music-genre-classification/assets/120323472/451de903-2c7d-4715-9d88-cbc1198ec27a)
+```
+Browser (React)  ──/api/v1──▶  NestJS API  ──▶  PostgreSQL
+                                   │
+                                   └──HTTP (internal)──▶  FastAPI ML service  ──▶  scikit-learn model
+```
 
-Random Forest model
+The browser only talks to the API. The API owns accounts, history and playlists, and is the only caller of the ML service.
 
-- We used a random forest model to have another opinion other than the
-neural network.
-- We ran a 5-fold cross validation.
-- At each fold, we calculated the accuracy of how much the model dealt
-with the test data.
-- We also had an accuracy up to 88%.
+1. **Check.** The file format is read from the file's first bytes, not its name. Size and duration are checked in the browser for quick feedback, then again on the server.
+2. **Extract.** The ML service decodes the audio to 22 050 Hz mono and cuts it into 3-second slices. It computes 58 numbers per slice with librosa, such as MFCCs, spectral centroid, chroma and tempo, in the same order as the training data.
+3. **Classify.** The SVM scores every slice. The track's scores are the average over its slices, and the highest one is the tag.
+4. **Playlists.** Uploaded songs wait in a queue, which is a table in PostgreSQL, and a background worker classifies 30 seconds from the middle of each.
+   - If the ML service is down, songs are retried for a few minutes.
+   - A damaged file fails on its own without stopping the others.
+   - The audio is deleted as soon as each song is done.
 
-- Comparison of predict and real genre:
-  
-- ![image](https://github.com/mohamedmodar/music-genre-classification/assets/120323472/2004e073-f63a-4b02-bc33-a100551efc22)
+## Tech stack
 
--  Confusion matrix:
+| Part | Stack |
+|---|---|
+| Frontend | React 19, TypeScript (strict), Vite, Tailwind CSS 4, React Router, TanStack Query, React Hook Form, Zod |
+| API | NestJS 11 on Node.js, TypeScript, Prisma 6, PostgreSQL, Zod, Swagger, argon2 |
+| ML service | Python 3.13, FastAPI, scikit-learn, librosa, NumPy |
+| Tests | Jest and Supertest (API), Vitest (frontend), pytest (ML) |
 
+## Repository layout
 
-- ![image](https://github.com/mohamedmodar/music-genre-classification/assets/120323472/3ee6ba72-e680-4d2f-9eea-7e516ea72661)
+```
+frontend/                        React app; can run on its own with simulated predictions
+backend/                         NestJS API, Prisma schema and migrations, e2e tests
+ml-service/                      FastAPI service, trained model, training and evaluation scripts
+  models/genre_svm.joblib        the trained model (3.4 MB), so the service runs without the dataset
+  reports/                       measured results: accuracy, model comparison, not-sure cut-off
+data/                            dataset location (not committed, see data/README.md)
+music-genre-classification.ipynb the original notebook
+PROJECT_AUDIT.md                 what was wrong with the original notebook and how it was fixed
+IMPLEMENTATION_PLAN.md           milestones, API contract, risks
+```
 
+## Run it locally
 
-Testing
+You need Node.js 20.19 or newer, Python 3.13 and PostgreSQL. Each part has more detail in its own README.
 
-![image](https://github.com/mohamedmodar/music-genre-classification/assets/120323472/be0926a3-8838-4b83-a7d0-153c7250b312)
+### Try the frontend alone
 
+No backend, database or Python needed. Predictions are **simulated** and a banner says so.
 
-- We ask the user to choose the index of a song from the csv.
-- We then scale down the selected song features.
-- We output the song’s genre before predicting.
-- Then we input the selected song features to the NN, KNN and RF models.
-- Then we output the number of models that got the genre right.
-- For example: when choosing the 234th song, two of the models got it
-right
+```bash
+cd frontend
+cp .env.example .env          # VITE_API_MODE=mock
+npm install
+npm run dev                   # http://localhost:5173
+```
+
+### Run the whole app
+
+1. **Database.** Create a `tunetag` role that owns two databases, `tunetag` and `tunetag_test`.
+
+2. **ML service.**
+
+   ```bash
+   cd ml-service
+   python -m venv .venv
+   .venv/Scripts/python -m pip install -r requirements-dev.txt    # on macOS/Linux: .venv/bin/python
+   .venv/Scripts/python -m uvicorn app.main:app --port 8000
+   ```
+
+3. **API.**
+
+   ```bash
+   cd backend
+   cp .env.example .env          # set the database password and JWT_ACCESS_SECRET (instructions inside)
+   npm install
+   npx prisma migrate dev
+   npm run build && npm start    # http://localhost:4000, API docs at /api/docs
+   ```
+
+4. **Frontend.** Set `VITE_API_MODE=http` in `frontend/.env`, then run `npm run dev`. The dev server forwards `/api` to the API.
+
+If port 8000 is taken, start the ML service on another port and change `ML_SERVICE_URL` in `backend/.env` to match.
+
+## Tests
+
+| Part | Command | Tests |
+|---|---|---|
+| API | `cd backend && npm test` | 51: auth, analyses, playlists and the queue, file checks, config, and a real call to the ML service |
+| ML service | `cd ml-service && .venv/Scripts/python -m pytest` | 38: audio decoding, feature extraction against the dataset, model loading, the HTTP API |
+| Frontend | `cd frontend && npm test` | 15: upload checks, playlist grouping, playlist files, upload queue |
+
+The API tests use the separate test database and refuse to run against the main one. Tests that need the dataset or a running ML service skip and say so.
+
+## API
+
+All routes are under `/api/v1`. When the API runs in development, interactive docs are at `http://localhost:4000/api/docs`.
+
+| Area | Routes |
+|---|---|
+| Auth | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `GET /auth/me` |
+| Analyses | `POST /analyses`, `GET /analyses` (paging, genre and status filters, sorting), `GET /analyses/stats`, `GET`, `PATCH` and `DELETE /analyses/:id` |
+| Playlists | `POST /playlists`, `GET /playlists`, `GET` and `DELETE /playlists/:id`, `POST /playlists/:id/tracks` |
+| Health | `GET /health` |
+
+Every response is `{ data, meta? }` or `{ error: { code, message } }`. Details are in [`backend/README.md`](backend/README.md).
+
+## Security
+
+- **Passwords:** hashed with argon2id.
+- **Sessions:** a short-lived access token kept in memory, and a refresh token in an HttpOnly cookie that changes on every use.
+- **Privacy:** every query is scoped to the signed-in user, and another user's analysis looks the same as one that doesn't exist.
+- **Uploads:** checked by content, capped in size and duration, and never stored under the user's filename. Waiting playlist audio is deleted once it is classified.
+- **Limits and errors:** requests are rate limited, and error responses never include internal details.
+
+## From notebook to app
+
+The original notebook trained a neural network, KNN and a Random Forest on GTZAN's precomputed features and reported up to 88 % accuracy. The audit in [`PROJECT_AUDIT.md`](PROJECT_AUDIT.md) found why that figure was too high:
+
+- **Shared songs.** Each 30-second song is split into ten 3-second rows, and the rows were shuffled before splitting. Slices of the same song ended up in both training and test data, so the model was partly tested on songs it had already seen.
+- **Scaling leaks.** The scaler was fitted on all the data, or separately on the test set.
+- **Not deployable.** The notebook saved no model and could only classify rows of the CSV, not audio files.
+
+TuneTag fixes these:
+
+- **Features from audio.** Feature extraction was rebuilt with librosa and checked against the dataset's own numbers. On ten held-out songs it gave the same genre as the dataset's features for 10 of 10.
+- **Honest evaluation.** Training splits by song, and scaling is fitted on training data only.
+- **Measured choice.** Models were compared on the same splits, and the SVM was confirmed on splits that weren't used to choose it.
+
+## What isn't done yet
+
+- **Deployment setup.** There is no Docker Compose setup or CI pipeline yet. The ML service has a Dockerfile that hasn't been built.
+- **Production settings.** HTTPS cookies, proxy settings and a shared store for rate limits all need configuring.
+- **Scaling.** Waiting playlist audio sits on local disk, so running several API instances would need shared storage.
+- **More genres.** Genres beyond GTZAN's ten, such as electronic, Latin or Arabic, need labelled audio or a pretrained model. GTZAN has none of them.
+
+## Data and licences
+
+The GTZAN dataset isn't included. It comes from [Kaggle](https://www.kaggle.com/datasets/andradaolteanu/gtzan-dataset-music-genre-classification); see [`data/README.md`](data/README.md) for which files are needed. GTZAN is meant for research, and the trained model inherits that.
