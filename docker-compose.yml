@@ -1,0 +1,83 @@
+# The whole app on one machine: docker compose up --build, then open http://localhost:8080.
+# Copy .env.example to .env first and fill in the two secrets.
+# Only the web container is reachable from outside; the API, ML service and database stay on the internal network.
+name: tunetag
+
+x-database-url: &database-url postgresql://tunetag:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/tunetag?schema=public
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tunetag
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: tunetag
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tunetag -d tunetag"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  ml:
+    build: ./ml-service
+    environment:
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      MAX_DURATION_SEC: 600
+      EXTRACTION_WORKERS: 4
+    restart: unless-stopped
+
+  # Applies database migrations, then exits. The API waits for it.
+  migrate:
+    build:
+      context: ./backend
+      target: build
+    command: ["npx", "prisma", "migrate", "deploy"]
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: ./backend
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: *database-url
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      ML_SERVICE_URL: http://ml:8000
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      # Requests arrive through the web container: exactly one proxy.
+      TRUST_PROXY: 1
+      # Secure cookies need HTTPS. Browsers make an exception for http://localhost, so true works locally too.
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    volumes:
+      - uploads:/app/storage
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      ml:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  # Playlist audio waiting to be classified. Each file is deleted once its track is done.
+  uploads:

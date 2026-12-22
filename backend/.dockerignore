@@ -1,0 +1,8 @@
+node_modules
+dist
+storage
+test
+coverage
+.env
+*.md
+*.tsbuildinfo
